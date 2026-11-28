@@ -1,6 +1,3 @@
-// Compass TRC Toolkit — Page Bridge
-// Runs in the PAGE context (not the content script sandbox) so it can reach Vue's $socket.
-
 (() => {
   const TAG = "trc-bridge"
   let overrideSize = 0      // 0 = leave the app's own page size untouched

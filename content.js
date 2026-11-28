@@ -1,6 +1,3 @@
-// Compass TRC Toolkit — Content Script
-// Runs in the context of the active tab page. Single source of truth for the popup.
-
 const TAG            = "trc-bridge"
 const ROW_SELECTOR   = ".el-table__body-wrapper tr.el-table__row"
 const UPDATE_TIMEOUT = 10 * 60 * 1000   // large batches can take minutes; never resubmit on timeout
@@ -30,8 +27,7 @@ function addLog(msg, type = "info") {
   console.log(`[TRC] ${msg}`)
 }
 
-// ─── TABLE HELPERS ───────────────────────────────────────────────────────────
-
+// TABLE HELPERS
 const rows      = () => document.querySelectorAll(ROW_SELECTOR)
 const signature = () => Array.from(rows(), r => r.textContent).join("\n")
 const isLoading = () => Array.from(document.querySelectorAll(".el-loading-mask"))
@@ -45,10 +41,9 @@ const nextButton = () => {
   return b && !b.disabled ? b : null
 }
 
-// ─── HELD ORDERS ─────────────────────────────────────────────────────────────
+// HELD ORDERS
 // A row that was submitted and is still listed (market closed, wrong price, …)
 // is "held": it is left unticked until the retry interval has passed.
-
 const session = { held: new Map(), column: "", retryMs: 0 }
 
 function keyOf(row) {
@@ -90,8 +85,7 @@ async function turnPage(button, active) {
   return false
 }
 
-// ─── AUTOMATION ──────────────────────────────────────────────────────────────
-
+// AUTOMATION 
 function finish(phase, msg, type) {
   running = false
   Object.assign(state, { phase, endedAt: Date.now(), waitingSince: null })
@@ -117,7 +111,7 @@ async function waitForWork(active, page, scanned) {
   return false
 }
 
-// Auto mode: watch → send everything that is due → watch again.
+// Auto mode: watch > send everything that is due > watch again.
 // Refused rows stay held. Real errors turn auto mode OFF.
 async function startAutomation({ retryMinutes = 5, keyColumn = "" } = {}) {
   running = true
@@ -228,8 +222,7 @@ function stopAutomation() {
     : "Auto mode OFF.", "warn")
 }
 
-// ─── PAGE BRIDGE ─────────────────────────────────────────────────────────────
-
+// PAGE BRIDGE
 let bridgeLoading = null
 
 function ensureBridge() {
@@ -263,8 +256,7 @@ window.addEventListener("message", (e) => {
   if (msg.note) addLog(msg.note, msg.ok ? "info" : "error")
 })
 
-// ─── MESSAGES FROM POPUP ───────────────────────────────────────────
-
+// MESSAGES FROM POPUP
 function snapshot() {
   return {
     ...state,

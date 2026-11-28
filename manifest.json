@@ -2,12 +2,12 @@
   "manifest_version": 2,
   "name": "Compass TRC Toolkit",
   "version": "1.5.0",
-  "description": "Automated order submission for TRC Compass web application",
-  "author": "TRC Tools",
+  "description": "Additional toolkit for Compass TRC, including auto-sending of due orders and a log of recent activity.",
+  "author": "Verglimn (Edward)",
 
   "browser_specific_settings": {
     "gecko": {
-      "id": "trc-auto-sender@compass.extension",
+      "id": "compass-trc-toolkit@compass.extension",
       "strict_min_version": "57.0"
     }
   },
