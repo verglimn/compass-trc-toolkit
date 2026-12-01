@@ -1,6 +1,3 @@
-// Compass TRC Toolkit — Popup Script
-// Renders whatever the content script of the active tab reports.
-
 const $ = id => document.getElementById(id)
 
 const PHASES = {

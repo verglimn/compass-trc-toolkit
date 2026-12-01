@@ -1,9 +1,6 @@
-// Compass TRC Toolkit — Content Script
-// Runs in the context of the active tab page. Single source of truth for the popup.
-
 const TAG            = "trc-bridge"
 const ROW_SELECTOR   = ".el-table__body-wrapper tr.el-table__row"
-const UPDATE_TIMEOUT = 10 * 60 * 1000   // large batches can take minutes; never resubmit on timeout
+const UPDATE_TIMEOUT = 10 * 60 * 1000   // large batches can take minutes, never resubmit on timeout
 const POLL_MS        = 100
 const SETTLE_MS      = 300              // short pause before a new round (sync shows all rows at once)
 const QUIET_MS       = 60 * 1000        // idle and unchanged after submit = every row was refused
@@ -57,8 +54,7 @@ const timings = () => [
   batch.reload !== undefined && `reload ${(batch.reload / 1000).toFixed(1)}s`
 ].filter(Boolean).join(" · ")
 
-// ─── TABLE HELPERS ───────────────────────────────────────────────────────────
-
+// --TABLE HELPERS--
 const rows      = () => document.querySelectorAll(ROW_SELECTOR)
 const signature = () => Array.from(rows(), r => r.textContent).join("\n")
 const isLoading = () => Array.from(document.querySelectorAll(".el-loading-mask"))
@@ -78,8 +74,7 @@ const fullPage = () => {
 const nextButton = () => fullPage() ? pagerButton("el-icon-arrow-right") : null   // a half-empty page is the last one
 const prevButton = () => pagerButton("el-icon-arrow-left")
 
-// ─── SAFETY CHECKS ───────────────────────────────────────────────────────────
-
+// --SAFETY CHECKS--
 const onTradeRegister = () => ROUTE.test(location.href)
 
 // By label; if the label sits outside the switch, only a lone switch is trusted
@@ -124,10 +119,9 @@ async function waitUntilReady(active) {
   return false
 }
 
-// ─── HELD ORDERS ─────────────────────────────────────────────────────────────
+// --HELD ORDERS--
 // A row that was submitted and is still listed (market closed, wrong price, …)
 // is "held": it is left unticked until the retry interval has passed.
-
 const session = { held: new Map(), retryMs: 0, staleTable: null }
 
 function keyOf(row) {
@@ -171,8 +165,7 @@ async function turnPage(button, active) {
   return false
 }
 
-// ─── AUTOMATION ──────────────────────────────────────────────────────────────
-
+// --AUTOMATION--
 const seconds = since => `${((Date.now() - since) / 1000).toFixed(1)}s`
 
 function finish(phase, msg, type) {
@@ -200,7 +193,7 @@ async function waitForWork(active, scanned) {
   return false
 }
 
-// Auto mode: watch → send everything that is due → watch again.
+// Auto mode: watch > send everything that is due > watch again.
 // Refused rows stay held. Another menu or the filter off pauses. Real errors turn auto mode OFF.
 async function startAutomation({ retryMinutes = 5 } = {}) {
   running = true
@@ -327,8 +320,7 @@ function stopAutomation() {
     : "Auto mode OFF.", "warn")
 }
 
-// ─── PAGE BRIDGE ─────────────────────────────────────────────────────────────
-
+// --PAGE BRIDGE--
 let bridgeLoading = null
 
 function ensureBridge() {
@@ -368,8 +360,7 @@ window.addEventListener("message", (e) => {
   if (msg.note) addLog(msg.note, msg.trace ? "trace" : msg.ok ? "info" : "error")
 })
 
-// ─── MESSAGES FROM POPUP ───────────────────────────────────────────
-
+// --MESSAGES FROM POPUP--
 function snapshot() {
   const onPage = onTradeRegister()
   const held = running && onPage ? heldKeys() : []
