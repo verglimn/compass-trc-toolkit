@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Order table SIMULATOR (fake data)</title>
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 16px; }
+  .banner { background: #ffe08a; padding: 8px 12px; font-weight: 700; }
+  input[type=number] { width: 70px; }
+  .el-table__body-wrapper { height: 340px; overflow: auto; border: 1px solid #ccc; }
+  .el-loading-mask { color: #b00; font-weight: 700; }
+  td, th { padding: 1px 10px; text-align: left; width: 140px; }
+  .el-switch { display: inline-block; cursor: pointer; border: 1px solid #888; border-radius: 12px; padding: 2px 12px; background: #ddd; }
+  .el-switch.is-checked { background: #409eff; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <p class="banner">SIMULATOR: fake data, not connected to any server.</p>
+  <p><button id="menuTrade">Menu: Trade Register</button> <button id="menuOther">Menu: other</button></p>
+  <p id="otherMenu" hidden>Another menu (there is no order table here).</p>
+  <div id="tradeView">
+  <p>
+    <button id="sync">Simulate MT5 sync</button>
+    Orders <input type="number" id="syncSize" value="100">
+    of which market closed <input type="number" id="closedSize" value="2">
+    <button id="open">Open market</button>
+  </p>
+  <p>
+    Server processing time (seconds) <input type="number" id="delay" value="3">
+    <label><input type="checkbox" id="volatile"> status text changes on every rejection</label>
+  </p>
+  <p>Unregistered: <b id="pendingCount">0</b> · Registered: <b id="doneCount">0</b> ·
+     Sent twice: <b id="dupCount">0</b> · Rejected (market closed): <b id="rejCount">0</b> ·
+     pageSize received: <b id="gotSize">100</b></p>
+  <p><span class="el-switch is-checked" id="filter"><span class="el-switch__label">Unregistered Trade Only</span></span>
+     <button id="search">Search</button>
+     <label><input type="checkbox" id="autoReload" checked> reload the table when the switch changes</label></p>
+  <p><button class="save-btn">Submit</button>
+     <span class="el-loading-mask" style="display:none">Server processing...</span></p>
+  <div class="el-table">
+    <div class="el-table__header-wrapper"><table><thead><tr>
+      <th><input type="checkbox" class="el-checkbox__original" id="all"></th><th>Order ID</th><th>Status</th><th>Exec ID</th>
+    </tr></thead></table></div>
+    <div class="el-table__body-wrapper"><table><tbody id="body"></tbody></table></div>
+  </div>
+  <div class="pagination-container">
+    <div class="el-button-group">
+      <button type="button" class="el-button" id="prev"><i class="el-icon-arrow-left"></i><span>Previous</span></button>
+      <button type="button" class="el-button" id="next"><i class="el-icon-arrow-right"></i><span>Next</span></button>
+    </div>
+    <ul><li class="el-select-dropdown__item selected"><span>100/page</span></li></ul>
+    Page <b id="pageNo">1</b>
+  </div>
+  </div>
+</div>
+<script>
+  const $ = id => document.getElementById(id)
+  const mask = document.querySelector(".el-loading-mask")
+  const next = document.getElementById("next"), prev = document.getElementById("prev")
+  let pending = [], done = [], registered = new Set(), duplicates = 0, rejected = 0, pageSize = 100, curPage = 1, nextId = 1
+
+  function mark(box, on) {
+    box.checked = on
+    box.parentElement.classList.toggle("is-checked", on)
+  }
+
+  function render() {
+    const listed = $("filter").classList.contains("is-checked") ? pending : pending.concat(done)
+    const pages = Math.max(1, Math.ceil(listed.length / pageSize))
+    $("all").checked = false
+    $("body").replaceChildren(...listed.slice((curPage - 1) * pageSize, curPage * pageSize).map(o => {
+      const tr = document.createElement("tr")
+      tr.className = "el-table__row"
+      tr.innerHTML = `<td><span class="el-checkbox__input"><input type="checkbox" class="el-checkbox__original"></span></td><td>${o.id}</td><td>${o.status}</td><td>${o.id.replace("SIM-", "0133")}</td>`
+      const box = tr.querySelector("input")
+      box.addEventListener("change", () => mark(box, box.checked))
+      return tr
+    }))
+    $("pageNo").textContent = curPage
+    prev.disabled = curPage <= 1
+    next.disabled = curPage >= pages
+    $("pendingCount").textContent = pending.length
+    $("doneCount").textContent = registered.size
+    $("dupCount").textContent = duplicates
+    $("rejCount").textContent = rejected
+    $("gotSize").textContent = pageSize
+  }
+
+  // Fake socket, exposed the same way the real app exposes it
+  const socket = {
+    emit(event, data) {
+      if (event === "getTradeRegisters") {
+        pageSize = data.pager.pageSize; curPage = data.pager.curPage; render()
+        this.onevent({ data: [event, { code: 0, message: "", data: Array.from(document.querySelectorAll("#body tr")), filter: {} }] })
+      }
+      if (event === "registerTrades2") setTimeout(() => process(data), Number($("delay").value) * 1000)
+    },
+    onevent() {}
+  }
+  $("app").__vue__ = { $socket: socket }
+
+  // The "app" itself always asks for 100 rows per page
+  const request = page => socket.emit("getTradeRegisters", { filter: {}, sort: {}, pager: { curPage: page, pageSize: 100 } })
+  next.onclick = () => request(curPage + 1)
+  prev.onclick = () => request(curPage - 1)
+
+  $("all").addEventListener("change", () =>
+    document.querySelectorAll("#body input").forEach(box => mark(box, $("all").checked)))
+
+  document.querySelector(".save-btn").addEventListener("click", () => {
+    const ids = Array.from(document.querySelectorAll("#body input:checked"), box => box.closest("tr").children[1].textContent)
+    if (!ids.length) return
+    mask.style.display = ""
+    socket.emit("registerTrades2", ids)
+  })
+
+  function process(ids) {
+      ids.forEach(id => {
+        if (registered.has(id)) { duplicates++; return }
+        const order = pending.find(o => o.id === id)
+        if (order.closed) {
+          rejected++
+          order.status = $("volatile").checked ? `Market closed ${new Date().toISOString().slice(11, 23)}` : "Market closed"
+        } else {
+          registered.add(id)
+          done.push({ ...order, status: "Registered" })
+        }
+      })
+      pending = pending.filter(o => !registered.has(o.id))
+      mask.style.display = "none"
+      socket.onevent({ data: ["registerTrades2", true] })
+      request(curPage)
+  }
+
+  $("sync").onclick = () => {
+    const closed = Number($("closedSize").value)
+    for (let i = 0; i < Number($("syncSize").value); i++) {
+      pending.push({ id: `SIM-${String(nextId++).padStart(6, "0")}`, closed: i < closed, status: "Unregistered" })
+    }
+    request(curPage)
+  }
+  $("open").onclick = () => { pending.forEach(o => o.closed = false); $("closedSize").value = 0; render() }
+  $("filter").onclick = () => {
+    $("filter").classList.toggle("is-checked")
+    if ($("autoReload").checked) request(1)
+  }
+  $("search").onclick = () => request(1)
+
+  function showMenu(trade) {
+    location.hash = trade ? "#/dailyoperation/tradeRegister" : "#/other"
+    $("tradeView").hidden = !trade
+    $("otherMenu").hidden = trade
+    if (trade) request(1)
+  }
+  $("menuTrade").onclick = () => showMenu(true)
+  $("menuOther").onclick = () => showMenu(false)
+  showMenu(true)
+</script>
+</body>
+</html>

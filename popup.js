@@ -1,3 +1,6 @@
+// Compass TRC Toolkit — Popup Script
+// Renders whatever the content script of the active tab reports.
+
 const $ = id => document.getElementById(id)
 
 const PHASES = {
@@ -5,18 +8,23 @@ const PHASES = {
   watching:  ["WATCHING",   "Sends by itself when new orders appear"],
   selecting: ["SELECTING",  "Selecting rows to send"],
   waiting:   ["SUBMITTING", "Waiting for Compass to finish"],
+  paused:    ["PAUSED",     ""],
   stopped:   ["OFF",        "Turned off by user"],
   error:     ["ERROR",      "Auto mode is off, see the log below"]
 }
 
-let lastLogKey = ""
+let lastLogKey = -1
+let logText = ""
 
 async function send(message) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
   return browser.tabs.sendMessage(tab.id, message)
 }
 
-const pageSize = () => Math.max(1, parseInt($("pageSize").value, 10) || 1000)
+const DEFAULT_PAGE_SIZE = 100
+const SLOW_PAGE_SIZE = 200              // above this, warn but do not block
+const pageSize = () => Math.max(1, parseInt($("pageSize").value, 10) || DEFAULT_PAGE_SIZE)
+const warnPageSize = () => { $("sizeWarning").hidden = pageSize() <= SLOW_PAGE_SIZE }
 const clock = ms => {
   const s = Math.floor(ms / 1000)
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
@@ -27,37 +35,37 @@ function chip(el, ok, text) {
   el.textContent = text
 }
 
-let savedColumn = ""
-let columnsKey = ""
-
-function renderColumns(columns) {
-  const key = JSON.stringify(columns) + savedColumn
-  if (key === columnsKey) return
-  columnsKey = key
-  const names = [...new Set([...columns, savedColumn].filter(Boolean))]
-  $("keyColumn").replaceChildren(new Option("(whole row)", ""), ...names.map(n => new Option(n, n)))
-  $("keyColumn").value = savedColumn
-}
-
 const retryMinutes = () => {
   const n = parseInt($("retry").value, 10)
   return Number.isNaN(n) ? 5 : Math.max(0, n)
 }
 
-function renderLog(log) {
-  const key = log.length ? `${log.length}:${log[log.length - 1].t}` : ""
-  if (key === lastLogKey) return
-  lastLogKey = key
-  $("logPanel").replaceChildren(...log.map(({ t, msg, type }) => {
-    const line = document.createElement("div")
-    line.className = `log-line ${type}`
-    const ts = document.createElement("span")
-    ts.className = "ts"
-    ts.textContent = new Date(t).toTimeString().slice(0, 8)
-    line.append(ts, msg)
-    return line
-  }))
-  $("logPanel").scrollTop = $("logPanel").scrollHeight
+const ICONS = { info: "•", pending: "⏳", success: "✓", warn: "!", error: "✕", trace: "" }
+const time = t => new Date(t).toTimeString().slice(0, 8)
+
+function logLine({ t, msg, type, title, side, detail }) {
+  const line = document.createElement("div")
+  line.className = `log-line ${type}`
+  const cell = (cls, text) => {
+    const span = document.createElement("span")
+    span.className = cls
+    span.textContent = text || ""
+    return span
+  }
+  line.append(cell("ts", time(t)), cell("icon", ICONS[type]), cell("text", title || msg), cell("side", side))
+  if (detail) line.append(cell("detail", detail))
+  return line
+}
+
+function renderLog(log, revision) {
+  if (revision === lastLogKey) return
+  lastLogKey = revision
+  logText = log.map(({ t, msg }) => `${time(t)} ${msg}`).join("\n")   // always includes the websocket lines
+  const panel = $("logPanel")
+  const atBottom = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 20
+  const position = panel.scrollTop
+  panel.replaceChildren(...log.map(logLine))
+  panel.scrollTop = atBottom ? panel.scrollHeight : position   // do not yank someone reading older lines
 }
 
 function render(s) {
@@ -67,14 +75,15 @@ function render(s) {
 
   $("status").dataset.phase = s.phase
   $("statusText").textContent = title
-  $("statusDesc").textContent = s.phase === "waiting"
+  $("statusDesc").textContent = s.phase === "paused"
+    ? `Paused: ${s.pauseReason}`
+    : s.phase === "waiting"
     ? `${desc} · ${clock(Date.now() - s.waitingSince)}`
     : s.phase === "watching" && s.held
       ? `${s.held} held${s.nextRetryAt ? ` · retry in ${clock(Math.max(0, s.nextRetryAt - Date.now()))}` : ""}`
       : desc
   $("held").textContent = s.held
-  renderColumns(s.columns)
-  $("retry").disabled = $("keyColumn").disabled = s.running
+  $("retry").disabled = s.running
 
   const size = s.bridge.overrideSize
   $("rows").textContent = s.rows
@@ -93,7 +102,7 @@ function render(s) {
   $("toggle").checked = s.running
   $("toggle").disabled = !s.pageOk && !s.running
   $("load").disabled = !s.bridge.socketReady || s.running
-  renderLog(s.log)
+  renderLog(s.log, s.logRev)
 }
 
 function unreachable() {
@@ -101,11 +110,11 @@ function unreachable() {
   chip($("socketChip"), false, "NO SOCKET")
   $("status").dataset.phase = "idle"
   $("statusText").textContent = "OFFLINE"
-  $("statusDesc").textContent = "Open the Compass tab, or reload it once"
+  $("statusDesc").textContent = "Open Compass on localhost, or reload it once"
   $("toggle").checked = false
   $("toggle").disabled = true
   $("load").disabled = true
-  renderLog([])
+  renderLog([], 0)
 }
 
 async function refresh() {
@@ -114,34 +123,45 @@ async function refresh() {
 }
 
 function applyOverride() {
+  $("pageSize").value = pageSize()
+  warnPageSize()
   const size = $("override").checked ? pageSize() : 0
   browser.storage.local.set({ overrideSize: size })
   send({ action: "setOverride", pageSize: size }).catch(() => {})
 }
 
 $("toggle").addEventListener("change", () => {
-  send({ action: $("toggle").checked ? "start" : "stop", retryMinutes: retryMinutes(), keyColumn: savedColumn })
+  send({ action: $("toggle").checked ? "start" : "stop", retryMinutes: retryMinutes() })
     .then(refresh, unreachable)
 })
 $("retry").addEventListener("change", () => browser.storage.local.set({ retryMinutes: retryMinutes() }))
-$("keyColumn").addEventListener("change", () => {
-  savedColumn = $("keyColumn").value
-  browser.storage.local.set({ keyColumn: savedColumn })
-})
 $("override").addEventListener("change", applyOverride)
 $("pageSize").addEventListener("change", applyOverride)
+$("pageSize").addEventListener("input", warnPageSize)
+$("details").addEventListener("change", () => {
+  $("logPanel").classList.toggle("details", $("details").checked)
+  $("logPanel").scrollTop = $("logPanel").scrollHeight
+  browser.storage.local.set({ logDetails: $("details").checked })
+})
 $("load").addEventListener("click", () => {
   send({ action: "load", pageSize: pageSize() }).catch(unreachable)
 })
 
-browser.storage.local.get(["retryMinutes", "keyColumn"]).then((saved) => {
+$("copyLog").addEventListener("click", () => navigator.clipboard.writeText(logText))
+
+browser.storage.local.get("retryMinutes").then((saved) => {
   if (saved.retryMinutes !== undefined) $("retry").value = saved.retryMinutes
-  savedColumn = saved.keyColumn || ""
 })
 
 browser.storage.local.get("overrideSize").then(({ overrideSize }) => {
   $("override").checked = !!overrideSize
   if (overrideSize) $("pageSize").value = overrideSize
+  warnPageSize()
+})
+
+browser.storage.local.get("logDetails").then(({ logDetails }) => {
+  $("details").checked = !!logDetails
+  $("logPanel").classList.toggle("details", !!logDetails)
 })
 
 refresh()
