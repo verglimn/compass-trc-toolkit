@@ -130,7 +130,7 @@
       pending = pending.filter(o => !registered.has(o.id))
       mask.style.display = "none"
       socket.onevent({ data: ["registerTrades2", true] })
-      request(curPage)
+      setTimeout(() => request(curPage), 30)   // the reload is a network round trip, never in the same task as the reply
   }
 
   $("sync").onclick = () => {

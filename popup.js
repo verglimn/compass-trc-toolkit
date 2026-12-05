@@ -32,9 +32,13 @@ function chip(el, ok, text) {
   el.textContent = text
 }
 
-const retryMinutes = () => {
-  const n = parseInt($("retry").value, 10)
-  return Number.isNaN(n) ? 5 : Math.max(0, n)
+const MODE_HELP = {
+  skip: "Refused orders are left unticked and not sent again. A batch can be smaller than a page.",
+  next: "Refused orders are left unticked. Pages that contain them are handled last, so batches stay full.",
+  keep: "Refused orders stay ticked and are sent again with the other orders in every batch."
+}
+const showModeHelp = pending => {
+  $("refusedHelp").textContent = MODE_HELP[$("refused").value] + (pending ? " Applies from the next batch." : "")
 }
 
 const ICONS = { info: "•", pending: "⏳", success: "✓", warn: "!", error: "✕", trace: "" }
@@ -77,10 +81,11 @@ function render(s) {
     : s.phase === "waiting"
     ? `${desc} · ${clock(Date.now() - s.waitingSince)}`
     : s.phase === "watching" && s.held
-      ? `${s.held} held${s.nextRetryAt ? ` · retry in ${clock(Math.max(0, s.nextRetryAt - Date.now()))}` : ""}`
+      ? `${s.held} refused on screen`
       : desc
   $("held").textContent = s.held
-  $("retry").disabled = s.running
+  if (s.running && document.activeElement !== $("refused")) $("refused").value = s.pendingMode || s.mode   // show what is really in use
+  showModeHelp(!!s.pendingMode)
 
   const size = s.bridge.overrideSize
   $("rows").textContent = s.rows
@@ -128,10 +133,14 @@ function applyOverride() {
 }
 
 $("toggle").addEventListener("change", () => {
-  send({ action: $("toggle").checked ? "start" : "stop", retryMinutes: retryMinutes() })
+  send({ action: $("toggle").checked ? "start" : "stop", mode: $("refused").value })
     .then(refresh, unreachable)
 })
-$("retry").addEventListener("change", () => browser.storage.local.set({ retryMinutes: retryMinutes() }))
+$("refused").addEventListener("change", () => {
+  showModeHelp()
+  browser.storage.local.set({ refusedMode: $("refused").value })
+  if ($("toggle").checked) send({ action: "setMode", mode: $("refused").value }).catch(unreachable)
+})
 $("override").addEventListener("change", applyOverride)
 $("pageSize").addEventListener("change", applyOverride)
 $("pageSize").addEventListener("input", warnPageSize)
@@ -146,8 +155,10 @@ $("load").addEventListener("click", () => {
 
 $("copyLog").addEventListener("click", () => navigator.clipboard.writeText(logText))
 
-browser.storage.local.get("retryMinutes").then((saved) => {
-  if (saved.retryMinutes !== undefined) $("retry").value = saved.retryMinutes
+showModeHelp()
+browser.storage.local.get("refusedMode").then(({ refusedMode }) => {
+  if (Object.keys(MODE_HELP).includes(refusedMode)) $("refused").value = refusedMode
+  showModeHelp()
 })
 
 browser.storage.local.get("overrideSize").then(({ overrideSize }) => {

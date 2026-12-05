@@ -29,11 +29,12 @@
   #capNote { color: var(--warn); font-size: 11px; }
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; }
   .stats b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
-  input[type="number"], button {
+  input[type="number"], select, button {
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
     border-radius: 5px; padding: 3px 6px; font: inherit; color-scheme: dark;
   }
   input[type="number"] { width: 70px; }
+  select { max-width: 170px; }
   .row + .row, .row + .dim { margin-top: 5px; }
   button { cursor: pointer; border-color: var(--accent); }
   #load { width: 100%; margin-top: 5px; }
@@ -45,7 +46,7 @@
   #toggle:checked { background: var(--accent); }
   #toggle:checked::before { left: 24px; }
   #toggle:disabled { opacity: 0.4; cursor: default; }
-  #logPanel { height: 125px; overflow-y: auto; overflow-wrap: anywhere; font-size: 11px; scrollbar-width: thin; }
+  #logPanel { height: 105px; overflow-y: auto; overflow-wrap: anywhere; font-size: 11px; scrollbar-width: thin; }
   .log-line { display: grid; grid-template-columns: max-content 12px minmax(0, 1fr) auto; column-gap: 5px; padding: 3px 0; border-bottom: 1px solid var(--border); }
   .log-line .ts { color: #7390ad; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .log-line .icon { text-align: center; color: var(--tone); }
@@ -63,7 +64,7 @@
 </head>
 <body>
 
-<h1>COMPASS TRC TOOLKIT <small>v1.9</small></h1>
+<h1>COMPASS TRC TOOLKIT <small>v1.12</small></h1>
 <div class="chips">
   <span class="chip" id="pageChip">…</span>
   <span class="chip" id="socketChip">…</span>
@@ -80,7 +81,7 @@
 <div class="card">
   <div class="stats">
     <div><span class="dim">On screen</span><b id="rows">0</b></div>
-    <div><span class="dim">Held</span><b id="held">0</b></div>
+    <div><span class="dim">Refused</span><b id="held">0</b></div>
     <div><span class="dim">Last batch</span><b id="lastBatch">0</b></div>
     <div><span class="dim">Batches</span><b id="batches">0</b></div>
     <div><span class="dim">Submitted</span><b id="submitted">0</b></div>
@@ -92,9 +93,14 @@
 
 <div class="card">
   <div class="row">
-    <label for="retry">Retry held orders every (min, 0 = never)</label>
-    <input type="number" id="retry" min="0" value="5">
+    <label for="refused">If an order is refused</label>
+    <select id="refused">
+      <option value="skip">Untick (skip)</option>
+      <option value="next">Untick + next page</option>
+      <option value="keep">Keep ticked</option>
+    </select>
   </div>
+  <div class="dim" id="refusedHelp"></div>
   <div class="row">
     <label><input type="checkbox" id="override"> Override page size</label>
     <input type="number" id="pageSize" min="1" value="100" aria-label="Page size">
