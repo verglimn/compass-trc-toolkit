@@ -2,7 +2,7 @@
 
 A Firefox extension that submits trade registrations in TRC Compass automatically. It ticks the orders in the table, clicks Submit, waits for Compass to finish, and repeats until there is nothing left to send.
 
-Version 1.12.1
+Version 1.12.2
 
 ## Features
 
@@ -127,7 +127,8 @@ Tick **Websocket details** to see each request (`→`) and reply (`←`). **Copy
 | `NO SOCKET` | Reload the tab and wait for Compass to finish loading |
 | `switch not found` | Run the command below in the console and send the result to the developer |
 | `table not refreshed yet` | Click **Search** in Compass. If the table content really is the same, make sure the switch is on, then turn auto mode off and on again |
-| `No rows are selected after …s` | Nothing was submitted. Rows may still be ticked in Compass, untick or submit them yourself, then turn auto mode on again. The extension waits up to 30 seconds for the ticks to show. If it happens often, tick **Websocket details** and send the log around that moment |
+| `No rows are selected after …s` | Nothing was submitted. Rows may still be ticked in Compass, untick or submit them yourself, then turn auto mode on again. The extension waits up to 30 seconds for the ticks to show. |
+| `Submit button stays disabled` | The ticks were right but Compass kept Submit disabled for the whole 30 second wait. Nothing was submitted. Check in Compass if the last batch is still processing, then turn auto mode on again. |
 | `Column "Exec ID" not found` | Show the `Exec ID` column and make sure its name is not translated |
 | Sending slows down | Try keeping the Compass tab visible. Firefox throttles timers in background tabs |
 

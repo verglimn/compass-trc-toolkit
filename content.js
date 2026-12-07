@@ -248,6 +248,7 @@ async function tickRows(due, active, until) {
 
 // Waits until the page shows exactly the wanted ticks and the Submit button is usable.
 // A tick count that stops moving (above 0) ends the wait when every ticked row is wanted (some rows may be untickable).
+// A Submit button that is still disabled is waited for until the time budget ends, Compass may still be busy with the last batch.
 // Unwanted ticks still showing are waited for, they may just not be rendered yet.
 async function waitForTicks(due, active, until) {
   const key = keyReader()
@@ -261,7 +262,7 @@ async function waitForTicks(due, active, until) {
     if (picked.length !== last) {
       last = picked.length
       since = Date.now()
-    } else if (picked.length > 0 && Date.now() - since >= STABLE_MS && picked.every(k => due.has(k))) return false   // partial, but nothing wrong
+    } else if (picked.length > 0 && Date.now() - since >= STABLE_MS && picked.every(k => due.has(k)) && !(button && button.disabled)) return false   // partial, but nothing wrong (a disabled Submit button keeps waiting for its turn)
     await sleep(50)
   }
   return false
