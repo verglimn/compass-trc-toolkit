@@ -2,6 +2,7 @@ const TAG            = "trc-bridge"
 const ROW_SELECTOR   = ".el-table__body-wrapper tr.el-table__row"
 const UPDATE_TIMEOUT = 10 * 60 * 1000   // large batches can take minutes, never resubmit on timeout
 const POLL_MS        = 100
+const RETRY_SECONDS  = [5, 15, 30]      // waits before trying again after an error where nothing was submitted
 const FAST_MS        = 25               // reaction time right after a submit or a page turn
 const SETTLE_MS      = 300              // short pause before a new round (sync shows all rows at once)
 const QUIET_MS       = 60 * 1000        // idle and unchanged after submit = every row was refused
@@ -19,8 +20,9 @@ let running = false                     // auto mode armed (per tab, off again a
 let runId = 0                           // guarantees only one loop is ever alive
 
 const state = {
-  phase: "idle",                        // idle | watching | selecting | waiting | paused | stopped | error
+  phase: "idle",                        // idle | watching | selecting | waiting | paused | retrying | stopped | error
   pauseReason: "",
+  retryAt: null, retryNo: 0, retryOf: RETRY_SECONDS.length,
   rounds: 0, batches: 0, submitted: 0, lastBatchSize: 0,
   startedAt: null, endedAt: null, waitingSince: null,
   bridge: { socketReady: false, overrideSize: 0, rewritten: 0 },
@@ -301,6 +303,17 @@ async function waitForWork(active, scanned) {
   return false
 }
 
+// Waits a little and lets the loop try again, for errors where NOTHING was submitted. Keeps the refused list.
+// false when the tries are used up (or Stop was pressed), then the caller turns auto mode off.
+async function retryLater(active, failures, reason, detail) {
+  if (failures >= RETRY_SECONDS.length) return false
+  const wait = RETRY_SECONDS[failures] * 1000
+  Object.assign(state, { phase: "retrying", pauseReason: reason, retryAt: Date.now() + wait, retryNo: failures + 1 })
+  addLog(`${detail} Nothing submitted. Trying again in ${wait / 1000}s (${failures + 1} of ${RETRY_SECONDS.length}).`, "warn")
+  while (active() && Date.now() < state.retryAt) await sleep(POLL_MS)
+  return active()
+}
+
 // Auto mode: watch > send everything that is due > watch again.
 // Refused rows stay held. Another menu or the filter off pauses. Real errors turn auto mode OFF.
 async function startAutomation({ mode = "skip" } = {}) {
@@ -308,6 +321,7 @@ async function startAutomation({ mode = "skip" } = {}) {
   const myRun = ++runId
   const active = () => running && myRun === runId
   const scanned = { sig: null, at: 0 }
+  let failures = 0                      // errors since the last finished batch, only those where nothing was submitted
 
   Object.assign(session, { held: new Set(), mode: MODES.includes(mode) ? mode : "skip", pendingMode: null, staleTable: null })
   Object.assign(state, {
@@ -370,8 +384,17 @@ async function startAutomation({ mode = "skip" } = {}) {
       const submitBtn = document.querySelector(".save-btn")
 
       if (!submitBtn)                    return finish("error", "Submit button not found. Auto mode turned off.", "error")
-      if (submitBtn.disabled)            return finish("error", "Submit button stays disabled, nothing submitted.", "error")
-      if (picked.length === 0)           return finish("error", `No rows are selected after ${seconds(selectingSince)} (${rows().length} on screen, table ${isLoading() ? "still loading" : "idle"}). Nothing submitted. Check if rows are left ticked in Compass.`, "error")
+      if (submitBtn.disabled) {
+        if (await retryLater(active, failures++, "Submit button disabled", "Submit button stays disabled.")) continue
+        if (!active()) return
+        return finish("error", `Submit button stays disabled, ${RETRY_SECONDS.length} retries did not help. Nothing submitted. Auto mode turned off.`, "error")
+      }
+      if (picked.length === 0) {
+        const why = `No rows are selected after ${seconds(selectingSince)} (${rows().length} on screen, table ${isLoading() ? "still loading" : "idle"}).`
+        if (await retryLater(active, failures++, "no rows selected", why)) continue
+        if (!active()) return
+        return finish("error", `${why} ${RETRY_SECONDS.length} retries did not help. Nothing submitted. Auto mode turned off, check if rows are left ticked in Compass.`, "error")
+      }
       if (picked.some(k => !due.has(k))) return finish("error", "A refused order got selected, nothing submitted.", "error")
       if (picked.length < due.size) addLog(`Only ${picked.length} of ${due.size} rows are selected.`, "warn")
 
@@ -402,6 +425,7 @@ async function startAutomation({ mode = "skip" } = {}) {
         updateBatch({ type: "error", side: "no answer", detail: "Compass still busy after 10 min." })
         return finish("error", "Compass still busy after 10 min. Auto mode turned off. Check order status in Compass first.", "error")
       }
+      failures = 0                       // a batch went through, start counting again
       const listed = new Set(Array.from(rows(), keyOf))   // still listed after the submit = refused
       const refused = picked.filter(k => listed.has(k))
       refused.forEach(k => session.held.add(k))

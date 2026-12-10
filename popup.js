@@ -6,6 +6,7 @@ const PHASES = {
   selecting: ["SELECTING",  "Selecting rows to send"],
   waiting:   ["SUBMITTING", "Waiting for Compass to finish"],
   paused:    ["PAUSED",     ""],
+  retrying:  ["RETRYING",   ""],
   stopped:   ["OFF",        "Turned off by user"],
   error:     ["ERROR",      "Auto mode is off, see the log below"]
 }
@@ -22,9 +23,11 @@ const DEFAULT_PAGE_SIZE = 100
 const SLOW_PAGE_SIZE = 200              // above this, warn but do not block
 const pageSize = () => Math.max(1, parseInt($("pageSize").value, 10) || DEFAULT_PAGE_SIZE)
 const warnPageSize = () => { $("sizeWarning").hidden = pageSize() <= SLOW_PAGE_SIZE }
-const clock = ms => {
+const clock = ms => {                   // mm:ss, and hh:mm:ss from the first hour on
   const s = Math.floor(ms / 1000)
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
+  const two = n => String(n).padStart(2, "0")
+  const hours = Math.floor(s / 3600)
+  return `${hours ? two(hours) + ":" : ""}${two(Math.floor(s % 3600 / 60))}:${two(s % 60)}`
 }
 
 function chip(el, ok, text) {
@@ -78,6 +81,8 @@ function render(s) {
   $("statusText").textContent = title
   $("statusDesc").textContent = s.phase === "paused"
     ? `Paused: ${s.pauseReason}`
+    : s.phase === "retrying"
+    ? `Nothing submitted (${s.pauseReason}). Trying again in ${Math.max(0, Math.ceil((s.retryAt - Date.now()) / 1000))}s, ${s.retryNo} of ${s.retryOf}`
     : s.phase === "waiting"
     ? `${desc} · ${clock(Date.now() - s.waitingSince)}`
     : s.phase === "watching" && s.held

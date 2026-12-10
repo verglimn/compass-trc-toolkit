@@ -21,8 +21,8 @@
   #statusText { font-size: 16px; font-weight: 700; letter-spacing: 2px; }
   #status[data-phase="watching"], #status[data-phase="selecting"], #status[data-phase="waiting"] { border-color: var(--accent); }
   #status[data-phase="error"] { border-color: var(--danger); }
-  #status[data-phase="paused"] { border-color: var(--warn); }
-  #status[data-phase="paused"] #statusText { color: var(--warn); }
+  #status[data-phase="paused"], #status[data-phase="retrying"] { border-color: var(--warn); }
+  #status[data-phase="paused"] #statusText, #status[data-phase="retrying"] #statusText { color: var(--warn); }
   #status[data-phase="error"] #statusText { color: var(--danger); }
   #status[data-phase="stopped"] #statusText { color: var(--warn); }
   .dim { color: var(--text-dim); font-size: 11px; }
@@ -64,7 +64,7 @@
 </head>
 <body>
 
-<h1>COMPASS TRC TOOLKIT <small>v1.12</small></h1>
+<h1>COMPASS TRC TOOLKIT <small>v1.13</small></h1>
 <div class="chips">
   <span class="chip" id="pageChip">…</span>
   <span class="chip" id="socketChip">…</span>
